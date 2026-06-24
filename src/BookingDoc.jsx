@@ -37,12 +37,17 @@ const AGENT = {
 };
 
 /* Brand bar — agent wordmark */
-function DocHeader({ booking, passengers, lang, pageIdx, pageCount }) {
+function DocHeader({ booking, passengers, lang, pageIdx, pageCount, docOptions }) {
   const tr = (k, v) => T(k, lang, v);
   const dir = lang === "ar" ? "rtl" : "ltr";
-  const email = passengers.find(p => p.email)?.email
+  const o = docOptions || {};
+  const showEmail = o.emailEnabled !== false;
+  const emailVal = (o.email && o.email.trim()) || passengers.find(p => p.email)?.email
     || synthesizeEmail(passengers[0]?.first, passengers[0]?.last, booking.ref);
-  const issued = fmtDate(booking.issueDate, lang);
+  const showBookedOn = o.bookedOnEnabled !== false;
+  const issued = fmtDate((o.bookedOn && o.bookedOn.trim()) || booking.issueDate, lang);
+  const showAgency = o.agencyEnabled !== false;
+  const agencyName = (o.agency && o.agency.trim()) || AGENT.name;
   return (
     <div dir={dir} style={{
       display: "flex", alignItems: "flex-end", justifyContent: "space-between",
@@ -58,7 +63,7 @@ function DocHeader({ booking, passengers, lang, pageIdx, pageCount }) {
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M2 13l20-8-8 20-2-9z" /></svg>
         </div>
         <div>
-          <div style={{ fontSize: 11, letterSpacing: ".24em", textTransform: "uppercase", color: BRAND, fontWeight: 700 }}>{AGENT.name}</div>
+          {showAgency && <div style={{ fontSize: 11, letterSpacing: ".24em", textTransform: "uppercase", color: BRAND, fontWeight: 700 }}>{agencyName}</div>}
           <div style={{ fontWeight: 800, fontSize: 22, letterSpacing: "-.02em", color: INK, lineHeight: 1.1, marginTop: 2 }}>
             {tr("doc_title")}
           </div>
@@ -68,10 +73,10 @@ function DocHeader({ booking, passengers, lang, pageIdx, pageCount }) {
         <div>
           <span>{tr("doc_booking")}: </span>
           <b style={{ fontFamily: "JetBrains Mono, monospace", color: INK, fontSize: 13 }}>{booking.ref}</b>
-          <span style={{ margin: "0 6px", color: LINE }}>|</span>
-          <span>{email}</span>
+          {showEmail && <><span style={{ margin: "0 6px", color: LINE }}>|</span>
+          <span>{emailVal}</span></>}
         </div>
-        <div style={{ marginTop: 4 }}>{tr("doc_booked_on")}: <b style={{ color: INK }}>{issued}</b></div>
+        {showBookedOn && <div style={{ marginTop: 4 }}>{tr("doc_booked_on")}: <b style={{ color: INK }}>{issued}</b></div>}
         <div style={{ marginTop: 4 }}>{tr("doc_page_of", { x: pageIdx, y: pageCount })}</div>
       </div>
     </div>
@@ -166,28 +171,15 @@ function FlightBlock({ heading, flight, seatsByPax, passengers, booking, lang })
         </div>
       </div>
 
-      {/* Seats + airport checkin */}
+      {/* Airport check-in */}
       <div style={{
         margin: "8px 14px 0",
         padding: "10px 14px",
         background: "#fff",
         border: `1px solid ${LINE_2}`,
         borderRadius: 6,
-        display: "grid", gridTemplateColumns: "1fr auto", gap: 12, alignItems: "center"
+        display: "flex", justifyContent: lang === "ar" ? "flex-start" : "flex-end", alignItems: "center"
       }}>
-        <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "baseline" }}>
-          <div style={{ fontSize: 11, color: MUTED, textTransform: "uppercase", letterSpacing: ".14em" }}>
-            {tr("doc_seats_selected")}
-          </div>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            {passengers.map(p => (
-              <div key={p.id} style={{ fontSize: 12, color: INK }}>
-                <span style={{ color: MUTED }}>{[p.first, p.last].filter(Boolean).join(" ") || "—"}: </span>
-                <b style={{ fontFamily: "JetBrains Mono, monospace" }}>{seatsByPax[p.id]}</b>
-              </div>
-            ))}
-          </div>
-        </div>
         <div style={{
           fontSize: 11, fontWeight: 700, color: INK,
           padding: "5px 10px", border: `1px solid ${LINE}`,
@@ -337,7 +329,7 @@ function syntheticReturn(flight, tripType, returnDate) {
 }
 
 /* ===== Page 1: header + flight blocks + traveler info ===== */
-function DocPage1({ passengers, flight, returnFlight, booking, lang }) {
+function DocPage1({ passengers, flight, returnFlight, booking, lang, docOptions }) {
   const tr = (k, v) => T(k, lang, v);
   const dir = lang === "ar" ? "rtl" : "ltr";
   return (
@@ -350,7 +342,7 @@ function DocPage1({ passengers, flight, returnFlight, booking, lang }) {
       boxSizing: "border-box"
     }}>
       <div style={{ height: 4, background: BRAND }} />
-      <DocHeader booking={booking} passengers={passengers} lang={lang} pageIdx={1} pageCount={2} />
+      <DocHeader booking={booking} passengers={passengers} lang={lang} pageIdx={1} pageCount={2} docOptions={docOptions} />
 
       {/* Flight Details */}
       <SectionHead title={tr("doc_flight_details")} lang={lang} />
@@ -386,7 +378,7 @@ function DocPage1({ passengers, flight, returnFlight, booking, lang }) {
 }
 
 /* ===== Page 2: flight watcher, billing, price details ===== */
-function DocPage2({ passengers, flight, returnFlight, booking, payment, currency, override, lang }) {
+function DocPage2({ passengers, flight, returnFlight, booking, payment, currency, override, lang, docOptions }) {
   const tr = (k, v) => T(k, lang, v);
   const dir = lang === "ar" ? "rtl" : "ltr";
 
@@ -419,7 +411,7 @@ function DocPage2({ passengers, flight, returnFlight, booking, payment, currency
       boxSizing: "border-box"
     }}>
       <div style={{ height: 4, background: BRAND }} />
-      <DocHeader booking={booking} passengers={passengers} lang={lang} pageIdx={2} pageCount={2} />
+      <DocHeader booking={booking} passengers={passengers} lang={lang} pageIdx={2} pageCount={2} docOptions={docOptions} />
 
       {/* Flight Watcher info card */}
       <div style={{ padding: "20px 36px 0" }}>
@@ -458,7 +450,8 @@ function DocPage2({ passengers, flight, returnFlight, booking, payment, currency
             <span style={{ marginInlineStart: 10, fontSize: 10, color: MUTED, textTransform: "uppercase", letterSpacing: ".14em" }}>{payment.brand}</span>
           </div>
           <div style={{ color: MUTED }}>{tr("doc_email_label")}:</div>
-          <div style={{ color: INK }}>{passengers.find(p => p.email)?.email
+          <div style={{ color: INK }}>{(docOptions?.email && docOptions.email.trim())
+            || passengers.find(p => p.email)?.email
             || synthesizeEmail(passengers[0]?.first, passengers[0]?.last, booking.ref)}</div>
         </div>
       </div>
@@ -570,13 +563,13 @@ function DocFooter({ lang, pageIdx, pageCount }) {
 }
 
 /* Wrapper that renders the two-page document */
-function BookingDoc({ passengers, flight, booking, payment, currency, override, lang, tripType, returnDate }) {
+function BookingDoc({ passengers, flight, booking, payment, currency, override, lang, tripType, returnDate, docOptions }) {
   const returnFlight = syntheticReturn(flight, tripType, returnDate);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-      <DocPage1 passengers={passengers} flight={flight} returnFlight={returnFlight} booking={booking} lang={lang} />
+      <DocPage1 passengers={passengers} flight={flight} returnFlight={returnFlight} booking={booking} lang={lang} docOptions={docOptions} />
       <DocPage2 passengers={passengers} flight={flight} returnFlight={returnFlight}
-                booking={booking} payment={payment} currency={currency} override={override} lang={lang} />
+                booking={booking} payment={payment} currency={currency} override={override} lang={lang} docOptions={docOptions} />
     </div>
   );
 }

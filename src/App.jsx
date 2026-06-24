@@ -20,31 +20,37 @@ function reducer(state, action) {
       return { ...state, step: action.n, attemptedNext: false };
     case "attempt_next":
       return { ...state, attemptedNext: true };
+    case "reset":
+      return makeInitialState();
     default:
       return state;
   }
 }
 
-const INITIAL_STATE = {
-  passengers: [emptyPassenger()],
-  flight: {
-    airline: null,
-    anyAirline: false,
-    tripType: "oneway",
-    origin: null,
-    dest: null,
-    depart: plusDaysISO(14),
-    ret: plusDaysISO(21),
-    flex: false,
-    cabin: "economy",
-    legs: [{ origin: null, dest: null, date: plusDaysISO(14) }]
-  },
-  selectedFlight: null,
-  priceOverride: null,
-  currency: "USD",
-  step: 1,
-  attemptedNext: false
-};
+function makeInitialState() {
+  return {
+    passengers: [emptyPassenger()],
+    flight: {
+      airline: null,
+      anyAirline: false,
+      tripType: "oneway",
+      origin: null,
+      dest: null,
+      depart: plusDaysISO(14),
+      ret: plusDaysISO(21),
+      flex: false,
+      cabin: "economy",
+      legs: [{ origin: null, dest: null, date: plusDaysISO(14) }]
+    },
+    selectedFlight: null,
+    priceOverride: null,
+    currency: "USD",
+    step: 1,
+    attemptedNext: false
+  };
+}
+
+const INITIAL_STATE = makeInitialState();
 
 function ProgressBar({ step, lang }) {
   const labels = [
@@ -242,6 +248,14 @@ function App() {
           </div>
           <div className="header-spacer" />
           <div className="header-actions">
+            <button className="icon-btn" onClick={() => {
+                      if (window.confirm(T("reset_confirm", lang))) dispatch({ type: "reset" });
+                    }} aria-label={T("reset", lang)}>
+              <Icon name="trash" /> <span className="hide-sm">{T("reset", lang)}</span>
+            </button>
+            <button className="icon-btn" onClick={() => window.location.reload()} aria-label={T("reload", lang)}>
+              <Icon name="refresh" /> <span className="hide-sm">{T("reload", lang)}</span>
+            </button>
             <button className="icon-btn" onClick={() => setApiOpen(true)} aria-label={T("settings", lang)}>
               <Icon name="settings" /> <span style={{ display: "none" }} className="hide-sm">{T("settings", lang)}</span>
             </button>

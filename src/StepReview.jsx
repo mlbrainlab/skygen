@@ -210,14 +210,14 @@ async function addJpegPage(pdf, dataURL, opts = {}) {
   pdf.addImage(dataURL, "JPEG", x, margin, finalW, finalH);
 }
 
-async function buildBookingPDF({ passengers, flight, booking, payment, currency, override, lang, tripType, returnDate }) {
+async function buildBookingPDF({ passengers, flight, booking, payment, currency, override, lang, tripType, returnDate, docOptions }) {
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
 
   const p1 = await renderReactNodeToJPEG(
     <DocPage1 passengers={passengers} flight={flight}
               returnFlight={syntheticReturn(flight, tripType, returnDate)}
-              booking={booking} lang={lang} />
+              booking={booking} lang={lang} docOptions={docOptions} />
   );
   await addJpegPage(pdf, p1);
 
@@ -225,26 +225,26 @@ async function buildBookingPDF({ passengers, flight, booking, payment, currency,
   const p2 = await renderReactNodeToJPEG(
     <DocPage2 passengers={passengers} flight={flight}
               returnFlight={syntheticReturn(flight, tripType, returnDate)}
-              booking={booking} payment={payment} currency={currency} override={override} lang={lang} />
+              booking={booking} payment={payment} currency={currency} override={override} lang={lang} docOptions={docOptions} />
   );
   await addJpegPage(pdf, p2);
 
   return pdf;
 }
 
-async function buildPDFForPassenger({ passenger, flight, booking, payment, currency, override, lang, tripType, returnDate }) {
+async function buildPDFForPassenger({ passenger, flight, booking, payment, currency, override, lang, tripType, returnDate, docOptions }) {
   // Single-passenger PDF — same document structure but limited to one traveler row
   return buildBookingPDF({
     passengers: [passenger], flight, booking, payment, currency, override,
-    lang: lang || "en", tripType, returnDate
+    lang: lang || "en", tripType, returnDate, docOptions
   });
 }
 
-async function buildCombinedPDF({ passengers, flight, booking, payment, currency, override, lang, tripType, returnDate }) {
+async function buildCombinedPDF({ passengers, flight, booking, payment, currency, override, lang, tripType, returnDate, docOptions }) {
   // Combined PDF for multiple passengers — one 2-page Booking Confirmation listing all travelers
   return buildBookingPDF({
     passengers, flight, booking, payment, currency, override,
-    lang: lang || "en", tripType, returnDate
+    lang: lang || "en", tripType, returnDate, docOptions
   });
 }
 
@@ -387,6 +387,11 @@ function StepReview({ state, dispatch, lang, onBack }) {
   const [generating, setGenerating] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [showAR, setShowAR] = useState(false);
+  const [docOpts, setDocOpts] = useState({
+    bookedOnEnabled: true, bookedOn: todayISO(),
+    emailEnabled: true, email: passengers.find(p => p.email)?.email || "",
+    agencyEnabled: true, agency: "Altair Travel",
+  });
 
   /* Booking data — generate once and memoize */
   const booking = useMemo(() => {
@@ -458,7 +463,7 @@ function StepReview({ state, dispatch, lang, onBack }) {
       if (mode === "combined") {
         setProgress({ done: 0, total: passengers.length });
         const pdf = await buildCombinedPDF({ passengers, flight, booking, payment, currency: state.currency,
-          override: state.priceOverride, lang, tripType: state.flight.tripType, returnDate: state.flight.ret });
+          override: state.priceOverride, lang, tripType: state.flight.tripType, returnDate: state.flight.ret, docOptions: docOpts });
         pdf.save(`Altair-${booking.ref}-combined.pdf`);
         setProgress({ done: passengers.length, total: passengers.length });
       } else {
@@ -467,7 +472,7 @@ function StepReview({ state, dispatch, lang, onBack }) {
         if (targets.length === 1) {
           const pdf = await buildPDFForPassenger({ passenger: targets[0], flight, booking, payment,
             currency: state.currency, override: state.priceOverride, lang,
-            tripType: state.flight.tripType, returnDate: state.flight.ret });
+            tripType: state.flight.tripType, returnDate: state.flight.ret, docOptions: docOpts });
           pdf.save(`Altair-${booking.ref}-${targets[0].last || "ticket"}.pdf`);
           setProgress({ done: 1, total: 1 });
         } else {
@@ -476,7 +481,7 @@ function StepReview({ state, dispatch, lang, onBack }) {
           for (const p of targets) {
             const pdf = await buildPDFForPassenger({ passenger: p, flight, booking, payment,
               currency: state.currency, override: state.priceOverride, lang,
-              tripType: state.flight.tripType, returnDate: state.flight.ret });
+              tripType: state.flight.tripType, returnDate: state.flight.ret, docOptions: docOpts });
             const blob = pdf.output("blob");
             zip.file(`Altair-${booking.ref}-${[p.first,p.last].filter(Boolean).join("_") || "passenger"}.pdf`, blob);
             done++;
@@ -527,7 +532,6 @@ function StepReview({ state, dispatch, lang, onBack }) {
           <thead>
             <tr style={{ color: "var(--muted)", fontSize: 12, textTransform: "uppercase", letterSpacing: ".1em" }}>
               <th style={{ textAlign: "start", padding: "6px 0" }}>{T("passenger", lang)}</th>
-              <th style={{ textAlign: "start", padding: "6px 0" }}>{T("seat", lang)}</th>
               <th style={{ textAlign: "start", padding: "6px 0" }}>{T("ticket_no", lang)}</th>
               <th style={{ textAlign: "end", padding: "6px 0" }}>{T("total", lang)}</th>
             </tr>
@@ -545,29 +549,28 @@ function StepReview({ state, dispatch, lang, onBack }) {
                       {totals.overridden && <span className="badge modified" style={{ marginInlineStart: 6 }}>{T("modified", lang)}</span>}
                     </div>
                   </td>
-                  <td style={{ padding: "10px 0", fontFamily: "var(--font-mono)" }}>{booking.seats[p.id]}</td>
                   <td style={{ padding: "10px 0", fontFamily: "var(--font-mono)", fontSize: 12 }}>{booking.ticketNumbers[p.id]}</td>
                   <td style={{ padding: "10px 0", textAlign: "end", fontWeight: 600 }}>{fmtMoney(convert(subtotalUSD, state.currency), state.currency)}</td>
                 </tr>
               );
             })}
             <tr style={{ borderTop: "2px solid var(--ink)" }}>
-              <td colSpan="3" style={{ padding: "12px 0", fontWeight: 700 }}>{T("total", lang)}</td>
+              <td colSpan="2" style={{ padding: "12px 0", fontWeight: 700 }}>{T("total", lang)}</td>
               <td style={{ padding: "12px 0", textAlign: "end", fontWeight: 800, fontSize: 18 }}>
                 {fmtMoney(convert(totals.grand, state.currency), state.currency)}
               </td>
             </tr>
             <tr>
-              <td colSpan="3" style={{ color: "var(--muted)", fontSize: 12, paddingBottom: 4 }}>{T("base_fare", lang)}</td>
+              <td colSpan="2" style={{ color: "var(--muted)", fontSize: 12, paddingBottom: 4 }}>{T("base_fare", lang)}</td>
               <td style={{ textAlign: "end", color: "var(--muted)", fontSize: 12 }}>{fmtMoney(convert(totals.base, state.currency), state.currency)}</td>
             </tr>
             <tr>
-              <td colSpan="3" style={{ color: "var(--muted)", fontSize: 12 }}>{T("taxes", lang)}</td>
+              <td colSpan="2" style={{ color: "var(--muted)", fontSize: 12 }}>{T("taxes", lang)}</td>
               <td style={{ textAlign: "end", color: "var(--muted)", fontSize: 12 }}>{fmtMoney(convert(totals.tax, state.currency), state.currency)}</td>
             </tr>
             {totals.bags > 0 && (
               <tr>
-                <td colSpan="3" style={{ color: "var(--muted)", fontSize: 12 }}>{T("p_baggage", lang)}</td>
+                <td colSpan="2" style={{ color: "var(--muted)", fontSize: 12 }}>{T("p_baggage", lang)}</td>
                 <td style={{ textAlign: "end", color: "var(--muted)", fontSize: 12 }}>{fmtMoney(convert(totals.bags, state.currency), state.currency)}</td>
               </tr>
             )}
@@ -597,6 +600,30 @@ function StepReview({ state, dispatch, lang, onBack }) {
         </div>
       </div>
 
+      {/* Document details (optional) */}
+      <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <div style={{ fontWeight: 700, marginBottom: 4 }}>{T("doc_details_title", lang)}</div>
+        <div style={{ color: "var(--muted)", fontSize: 13, marginBottom: 16 }}>{T("doc_details_hint", lang)}</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 }}>
+          {[
+            { key: "bookedOn", enKey: "bookedOnEnabled", label: T("opt_booked_on", lang), type: "date" },
+            { key: "email", enKey: "emailEnabled", label: T("opt_email", lang), type: "email" },
+            { key: "agency", enKey: "agencyEnabled", label: T("opt_agency", lang), type: "text" },
+          ].map(f => (
+            <div key={f.key}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 10, cursor: "pointer" }}>
+                <input type="checkbox" checked={docOpts[f.enKey]}
+                       onChange={e => setDocOpts({ ...docOpts, [f.enKey]: e.target.checked })} />
+                {T("opt_show", lang)}
+              </label>
+              <Field label={f.label} type={f.type} value={docOpts[f.key]}
+                     onChange={v => setDocOpts({ ...docOpts, [f.key]: v })}
+                     disabled={!docOpts[f.enKey]} />
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Live booking-confirmation preview */}
       <div className="card" style={{ marginBottom: 16 }}>
         <div style={{ padding: "14px 18px", borderBottom: "1px solid var(--line)", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -622,6 +649,7 @@ function StepReview({ state, dispatch, lang, onBack }) {
               lang={showAR ? "ar" : "en"}
               tripType={state.flight.tripType}
               returnDate={state.flight.ret}
+              docOptions={docOpts}
             />
           ) : (
             <div style={{ padding: 40, textAlign: "center", color: "var(--muted)" }}>{lang === "ar" ? "...جارٍ تجهيز المستند" : "Preparing document…"}</div>
