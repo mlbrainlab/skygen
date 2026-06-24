@@ -9,6 +9,7 @@ const MUTED = "#6b7689";
 const LINE = "#dbe1ec";
 const LINE_2 = "#eef1f6";
 const SOFT = "#f6f8fc";
+const BRAND = "#0d7a6b";
 
 /* Small chevron + arrow glyphs as inline SVG (html2canvas-safe) */
 function PlaneGlyph({ size = 14, color = INK, flip = false }) {
@@ -29,10 +30,10 @@ function ArrowRight({ color = INK }) {
 
 /* Booking agent identity — original, not a real company */
 const AGENT = {
-  name: "Voyago Travel",
-  short: "Voyago",
-  tel: "1-888-481-8847",
-  site: "www.voyago.travel",
+  name: "Altair Travel",
+  short: "Altair",
+  tel: "1-800-258-2470",
+  site: "www.altairtravel.com",
 };
 
 /* Brand bar — agent wordmark */
@@ -51,13 +52,13 @@ function DocHeader({ booking, passengers, lang, pageIdx, pageCount }) {
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
         <div style={{
           width: 34, height: 34, borderRadius: 9,
-          background: INK, color: "#fff",
+          background: BRAND, color: "#fff",
           display: "grid", placeItems: "center"
         }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M2 13l20-8-8 20-2-9z" /></svg>
         </div>
         <div>
-          <div style={{ fontSize: 11, letterSpacing: ".24em", textTransform: "uppercase", color: MUTED, fontWeight: 700 }}>{AGENT.name}</div>
+          <div style={{ fontSize: 11, letterSpacing: ".24em", textTransform: "uppercase", color: BRAND, fontWeight: 700 }}>{AGENT.name}</div>
           <div style={{ fontWeight: 800, fontSize: 22, letterSpacing: "-.02em", color: INK, lineHeight: 1.1, marginTop: 2 }}>
             {tr("doc_title")}
           </div>
@@ -221,7 +222,7 @@ function TravelerSection({ passengers, booking, flight, lang }) {
           </thead>
           <tbody>
             {passengers.map((p, i) => {
-              const t = paxType(ageFromDOB(p.dob)) || "adult";
+              const t = paxType(paxAge(p)) || "adult";
               return (
                 <tr key={p.id} style={{ borderBottom: `1px solid ${LINE_2}` }}>
                   <td style={tdStyle(lang)}>{i + 1}</td>
@@ -259,6 +260,21 @@ function TravelerSection({ passengers, booking, flight, lang }) {
           </div>
         </div>
 
+        {passengers.some(p => baggageFeeUSD(p) > 0) && (
+          <div style={{ marginTop: 14 }}>
+            <div style={kStyle}>{tr("p_baggage")}</div>
+            <div style={{ fontSize: 12, color: INK, marginTop: 4 }}>
+              {passengers.map(p => {
+                const extra = Math.max(0, Math.min(3, Number(p.bags) || 0));
+                const parts = [];
+                if (extra) parts.push(`+${extra}`);
+                if (p.heavyBag) parts.push(tr("bag_heavy"));
+                return parts.length ? `${[p.first, p.last].filter(Boolean).join(" ") || tr("passenger")}: ${parts.join(", ")}` : null;
+              }).filter(Boolean).join(" · ")}
+            </div>
+          </div>
+        )}
+
         <div style={{ marginTop: 16, padding: 10, background: SOFT, borderRadius: 6, fontSize: 10.5, color: MUTED, lineHeight: 1.5 }}>
           {tr("doc_disclaimer")}
         </div>
@@ -278,7 +294,7 @@ function SectionHead({ title, lang }) {
       <div style={{
         fontSize: 11, fontWeight: 800,
         textTransform: "uppercase", letterSpacing: ".18em",
-        color: INK
+        color: BRAND
       }}>{title}</div>
     </div>
   );
@@ -333,6 +349,7 @@ function DocPage1({ passengers, flight, returnFlight, booking, lang }) {
       border: `1px solid ${LINE}`,
       boxSizing: "border-box"
     }}>
+      <div style={{ height: 4, background: BRAND }} />
       <DocHeader booking={booking} passengers={passengers} lang={lang} pageIdx={1} pageCount={2} />
 
       {/* Flight Details */}
@@ -383,12 +400,14 @@ function DocPage2({ passengers, flight, returnFlight, booking, payment, currency
 
   // base/tax split using the same ratio as the original fare structure
   const ratio = flight.taxesUSD / (flight.baseFareUSD + flight.taxesUSD);
-  let grandUSD = 0;
-  lineItems.forEach(li => { grandUSD += li.unitUSD * li.n; });
+  let fareUSD = 0;
+  lineItems.forEach(li => { fareUSD += li.unitUSD * li.n; });
+  const bagsUSD = passengers.reduce((s, p) => s + baggageFeeUSD(p), 0);
   // NB: flight.perPaxUSD already represents the total per-pax fare for the journey,
   // so we do NOT double the price when a return leg is shown — Review screen behaves the same way.
-  const taxUSD = grandUSD * ratio;
-  const subtotalUSD = grandUSD - taxUSD;
+  const taxUSD = fareUSD * ratio;
+  const subtotalUSD = fareUSD - taxUSD;
+  const grandUSD = fareUSD + bagsUSD;
 
   return (
     <div dir={dir} style={{
@@ -399,6 +418,7 @@ function DocPage2({ passengers, flight, returnFlight, booking, payment, currency
       border: `1px solid ${LINE}`,
       boxSizing: "border-box"
     }}>
+      <div style={{ height: 4, background: BRAND }} />
       <DocHeader booking={booking} passengers={passengers} lang={lang} pageIdx={2} pageCount={2} />
 
       {/* Flight Watcher info card */}
@@ -467,6 +487,12 @@ function DocPage2({ passengers, flight, returnFlight, booking, payment, currency
               <td style={priceTd(lang)}>{tr("doc_taxes_fees")}</td>
               <td style={priceTdAmt(lang)}>{fmtMoney(convert(taxUSD, currency), currency)}</td>
             </tr>
+            {bagsUSD > 0 && (
+              <tr style={{ borderBottom: `1px solid ${LINE_2}` }}>
+                <td style={priceTd(lang)}>{tr("doc_baggage")}</td>
+                <td style={priceTdAmt(lang)}>{fmtMoney(convert(bagsUSD, currency), currency)}</td>
+              </tr>
+            )}
             <tr style={{ borderTop: `2px solid ${INK}`, borderBottom: `2px solid ${INK}` }}>
               <td style={{ ...priceTd(lang), fontWeight: 800 }}>{tr("doc_flight_total")}</td>
               <td style={{ ...priceTdAmt(lang), fontWeight: 800 }}>{fmtMoney(convert(grandUSD, currency), currency)}</td>
@@ -478,7 +504,7 @@ function DocPage2({ passengers, flight, returnFlight, booking, payment, currency
         <div style={{
           marginTop: 18,
           padding: "16px 18px",
-          background: INK,
+          background: BRAND,
           color: "#fff",
           borderRadius: 8,
           display: "flex", justifyContent: "space-between", alignItems: "center"

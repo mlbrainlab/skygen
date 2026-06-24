@@ -229,7 +229,7 @@ function StepResults({ state, dispatch, lang, onNext, onBack }) {
           </button>
           <span style={{ color: "var(--muted)", fontSize: 13 }}>{T("currency", lang)}</span>
           <select value={state.currency} onChange={e => dispatch({ type: "set_currency", code: e.target.value })}
-                  style={{ height: 38, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--surface)", color: "var(--ink)" }}>
+                  style={{ height: 38, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--surface)", color: "var(--ink)", fontFamily: '"saudi_riyal", var(--font-body), sans-serif' }}>
             {window.CURRENCIES.map(c => <option key={c.code} value={c.code}>{c.code} ({c.symbol})</option>)}
           </select>
         </div>

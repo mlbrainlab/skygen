@@ -9,6 +9,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Tajawal:wght@400;500;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
+<link rel="stylesheet" href="https://unpkg.com/@emran-alhaddad/saudi-riyal-font/index.css" />
+<style>
+  /* New official Saudi Riyal symbol (U+20C1 / legacy U+E900), embedded via webfont */
+  .sar-sign { font-family: "saudi_riyal", sans-serif; font-style: normal; font-weight: inherit; line-height: 1; }
+</style>
+
 <link rel="stylesheet" href="src/styles.css" />
 
 <!-- CDN libs (loaded as plain scripts, used as globals) -->
@@ -24,6 +30,8 @@
 <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
 </head>
 <body>
+<!-- Preload the Saudi Riyal glyph so html2canvas/PDF capture has the font ready -->
+<span class="sar-sign" aria-hidden="true" style="position:absolute;left:-9999px;top:0;">&#xE900;</span>
 <div id="root"></div>
 
 <script src="src/data.js"></script>

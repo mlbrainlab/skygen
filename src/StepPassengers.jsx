@@ -5,11 +5,12 @@ function emptyPassenger() {
     id: Math.random().toString(36).slice(2, 9),
     first: "", last: "", middle: "", title: "",
     passport: "", passportExp: "",
-    dob: "",
+    age: "",
     nationality: null,
     gender: "",
     phoneDial: "+966", phone: "", email: "",
     ff: "", meal: "standard", assist: [], seat: "window",
+    bags: 0, heavyBag: false,
     showMore: false,
     collapsed: false
   };
@@ -19,20 +20,18 @@ function validatePassenger(p, lang) {
   const e = {};
   if (!p.first) e.first = T("err_required", lang);
   if (!p.last)  e.last  = T("err_required", lang);
-  if (!p.passport) e.passport = T("err_required", lang);
-  else if (!isPassport(p.passport)) e.passport = T("err_passport", lang);
-  if (!p.passportExp) e.passportExp = T("err_required", lang);
-  else if (!isFuture(p.passportExp)) e.passportExp = T("err_future", lang);
-  if (!p.dob) e.dob = T("err_required", lang);
-  if (!p.nationality) e.nationality = T("err_required", lang);
   if (!p.gender) e.gender = T("err_required", lang);
+  if (p.age === "" || p.age == null) e.age = T("err_required", lang);
+  // Optional fields — only validate format when filled in
+  if (p.passport && !isPassport(p.passport)) e.passport = T("err_passport", lang);
+  if (p.passportExp && !isFuture(p.passportExp)) e.passportExp = T("err_future", lang);
   if (p.email && !isEmail(p.email)) e.email = T("err_email", lang);
   return e;
 }
 
 function PassengerCard({ p, idx, onChange, onRemove, lang, attemptedNext }) {
   const errs = attemptedNext ? validatePassenger(p, lang) : {};
-  const age = ageFromDOB(p.dob);
+  const age = paxAge(p);
   const type = paxType(age);
   const months = monthsUntil(p.passportExp);
   const expWarn = months != null && months >= 0 && months < 6;
@@ -88,9 +87,9 @@ function PassengerCard({ p, idx, onChange, onRemove, lang, attemptedNext }) {
                  onChange={v => set({ passportExp: v })}
                  error={errs.passportExp} valid={!!p.passportExp && isFuture(p.passportExp)}
                  hint={expWarn ? T("err_short_passport", lang) : null} />
-          <Field type="date" label={T("p_dob", lang)} value={p.dob}
-                 onChange={v => set({ dob: v })}
-                 error={errs.dob} valid={!!p.dob} />
+          <Field type="text" inputMode="numeric" maxLength={2} label={T("p_age", lang)} value={p.age}
+                 onChange={v => set({ age: v.replace(/\D/g, "").slice(0, 2) })}
+                 error={errs.age} valid={p.age !== "" && p.age != null} />
         </div>
 
         <div className="grid cols-2" style={{ marginTop: 12 }}>
@@ -170,6 +169,27 @@ function PassengerCard({ p, idx, onChange, onRemove, lang, attemptedNext }) {
             </div>
 
             <div style={{ marginTop: 14 }}>
+              <div style={{ fontSize: 12, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".1em", marginBottom: 6 }}>{T("p_baggage", lang)}</div>
+              <div className="grid cols-2">
+                <SelectField label={T("p_baggage", lang)} value={String(p.bags || 0)} onChange={v => set({ bags: Number(v) })}
+                  options={[
+                    { value: "0", label: T("bag_none", lang) },
+                    { value: "1", label: `${T("bag_one", lang)} · $${BAG_FEES_USD[1]}` },
+                    { value: "2", label: `${T("bag_two", lang)} · $${BAG_FEES_USD[2]}` },
+                    { value: "3", label: `${T("bag_three", lang)} · $${BAG_FEES_USD[3]}` },
+                  ]} />
+                <div style={{ display: "flex", alignItems: "flex-end" }}>
+                  <Chips
+                    mode="multi"
+                    value={p.heavyBag ? ["heavy"] : []}
+                    onChange={v => set({ heavyBag: v.includes("heavy") })}
+                    options={[{ value: "heavy", label: `${T("bag_heavy", lang)} · $${HEAVY_BAG_FEE_USD}` }]}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div style={{ marginTop: 14 }}>
               <div style={{ fontSize: 12, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".1em", marginBottom: 6 }}>{T("p_seat", lang)}</div>
               <SeatRow value={p.seat} onChange={v => set({ seat: v })} />
             </div>
@@ -195,21 +215,18 @@ function fillPassenger(idx, existing) {
   // generate plausible passport number (2 letters + 7 digits)
   const letter = () => "ABCDEFGHJKLMNPQRSTUVWXYZ"[Math.floor(r() * 24)];
   const passport = letter() + letter() + Array.from({length: 7}, () => Math.floor(r()*10)).join("");
-  // DOB — most adults; ~15% chance child, ~5% infant
+  // Age — most adults; ~15% chance child, ~5% infant
   const ageRoll = r();
   const today = new Date();
-  let dobDate;
+  let ageVal;
   if (ageRoll < 0.05) {
-    // infant 0-1
-    dobDate = new Date(today.getFullYear() - Math.floor(r()*2), Math.floor(r()*12), Math.floor(r()*28)+1);
+    ageVal = Math.floor(r()*2);          // infant 0-1
   } else if (ageRoll < 0.20) {
-    // child 3-11
-    dobDate = new Date(today.getFullYear() - (3 + Math.floor(r()*9)), Math.floor(r()*12), Math.floor(r()*28)+1);
+    ageVal = 3 + Math.floor(r()*9);      // child 3-11
   } else {
-    // adult 22-65
-    dobDate = new Date(today.getFullYear() - (22 + Math.floor(r()*44)), Math.floor(r()*12), Math.floor(r()*28)+1);
+    ageVal = 22 + Math.floor(r()*44);    // adult 22-65
   }
-  const dob = dobDate.toISOString().slice(0,10);
+  const age = String(ageVal);
   // passport expiry — 1-9 years out
   const expDate = new Date(today.getFullYear() + 1 + Math.floor(r()*9), Math.floor(r()*12), Math.floor(r()*28)+1);
   const passportExp = expDate.toISOString().slice(0,10);
@@ -219,8 +236,7 @@ function fillPassenger(idx, existing) {
   const gender = r() < 0.5 ? "male" : "female";
   const title = gender === "male" ? "Mr." : (r() < 0.6 ? "Ms." : "Mrs.");
 
-  const phone = String(Math.floor(r() * 9e8 + 1e8));
-  const email = synthesizeEmail(first, last, `${first}-${last}-${Math.floor(r()*1e9)}`);
+  const phone = String(Math.floor(r() * 9e8 + 1e8));  const email = synthesizeEmail(first, last, `${first}-${last}-${Math.floor(r()*1e9)}`);
   const ffPrefix = ["SAUDIA","MILES","SKYWARDS","FFP","ELITE"][Math.floor(r()*5)];
   const ff = `${ffPrefix}-${Array.from({length: 8}, () => Math.floor(r()*10)).join("")}`;
 
@@ -231,7 +247,7 @@ function fillPassenger(idx, existing) {
     title,
     passport,
     passportExp,
-    dob,
+    age,
     nationality,
     gender,
     phoneDial: nationality.dial,
@@ -240,6 +256,8 @@ function fillPassenger(idx, existing) {
     ff,
     meal: pick(SAMPLE_MEALS),
     assist: [],
+    bags: r() < 0.3 ? 1 + Math.floor(r() * 3) : 0,
+    heavyBag: r() < 0.12,
     seat: pick(SAMPLE_SEATS),
     showMore: existing.showMore,
     collapsed: existing.collapsed,

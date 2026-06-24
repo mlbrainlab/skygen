@@ -58,6 +58,10 @@ function convert(amountUSD, target) {
 function fmtMoney(amount, code) {
   const c = window.CURRENCIES.find(x => x.code === code) || window.CURRENCIES[0];
   const n = Number(amount).toLocaleString("en-US", { maximumFractionDigits: code === "JPY" ? 0 : 2, minimumFractionDigits: code === "JPY" ? 0 : 2 });
+  // SAR uses the new official Riyal symbol, rendered via the embedded webfont (symbol left of the numeral)
+  if (code === "SAR") {
+    return <React.Fragment><span className="sar-sign">{c.symbol}</span> {n}</React.Fragment>;
+  }
   return `${c.symbol} ${n}`;
 }
 
@@ -80,7 +84,7 @@ function pricesForFlight(flight, override) {
 function paxCountsFor(passengers) {
   let adults = 0, children = 0, infants = 0;
   passengers.forEach(p => {
-    const t = paxType(ageFromDOB(p.dob)) || "adult";
+    const t = paxType(paxAge(p)) || "adult";
     if (t === "adult") adults++;
     else if (t === "child") children++;
     else infants++;
@@ -89,8 +93,8 @@ function paxCountsFor(passengers) {
 }
 /* For a single passenger return their USD total under current override */
 function passengerTotalUSD(flight, passenger, override) {
-  const t = paxType(ageFromDOB(passenger.dob)) || "adult";
-  return pricesForFlight(flight, override)[t];
+  const t = paxType(paxAge(passenger)) || "adult";
+  return pricesForFlight(flight, override)[t] + baggageFeeUSD(passenger);
 }
 /* Simple hex darken — replaces color-mix(in oklch, …) which html2canvas can't parse */
 function darken(hex, ratio = 0.45) {
@@ -162,6 +166,20 @@ function paxType(age) {
   if (age < 2) return "infant";
   if (age < 12) return "child";
   return "adult";
+}
+/* Read a passenger's age directly from the Age field */
+function paxAge(p) {
+  if (!p || p.age === "" || p.age == null) return null;
+  const n = Number(p.age);
+  return isNaN(n) ? null : n;
+}
+
+/* Extra-baggage add-on pricing (USD) — cumulative for 0..3 extra checked bags */
+const BAG_FEES_USD = [0, 45, 80, 120];
+const HEAVY_BAG_FEE_USD = 60;
+function baggageFeeUSD(p) {
+  const n = Math.max(0, Math.min(3, Number(p && p.bags) || 0));
+  return BAG_FEES_USD[n] + (p && p.heavyBag ? HEAVY_BAG_FEE_USD : 0);
 }
 
 /* Validation */
@@ -340,7 +358,7 @@ Object.assign(window, {
   fmtTime, fmtDur, fmtDate, todayISO, plusDaysISO,
   convert, fmtMoney, pricesForFlight, paxCountsFor, passengerTotalUSD, darken,
   bookingRef, ticketNumber, ticketNumberCompact, randomGate, randomSeat, randomTerminal,
-  ageFromDOB, paxType,
+  ageFromDOB, paxType, paxAge, baggageFeeUSD, BAG_FEES_USD, HEAVY_BAG_FEE_USD,
   isPassport, isEmail, isFuture, monthsUntil,
   generateFlights, qrDataURL, barcodeDataURL,
   useViewport, useDebounced

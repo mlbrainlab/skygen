@@ -33,14 +33,16 @@ function TicketView({ passenger, flight, booking, payment, currency, lang, side 
   const seat = booking.seats[passenger.id];
   const gate = booking.gate;
   const terminal = booking.terminal;
-  const age = ageFromDOB(passenger.dob);
+  const age = paxAge(passenger);
   const ptype = paxType(age) || "adult";
   const prices = pricesForFlight(flight, override);
-  // Split per-pax USD into base + tax in the original ratio
-  const totalUSD = prices[ptype];
+  // Split per-pax USD into base + tax in the original ratio (baggage is an untaxed add-on)
+  const fareUSD = prices[ptype];
+  const bagUSD = baggageFeeUSD(passenger);
   const ratio = flight.taxesUSD / (flight.baseFareUSD + flight.taxesUSD);
-  const taxUSD = totalUSD * ratio;
-  const baseUSD = totalUSD - taxUSD;
+  const taxUSD = fareUSD * ratio;
+  const baseUSD = fareUSD - taxUSD;
+  const totalUSD = fareUSD + bagUSD;
 
   return (
     <div className="ticket-wrap" dir={isAR ? "rtl" : "ltr"}>
@@ -111,7 +113,7 @@ function TicketView({ passenger, flight, booking, payment, currency, lang, side 
                 </span>
               </div>
             </div>
-            <div className="cell"><div className="k">{tr("p_dob")}</div><div className="v">{fmtDate(passenger.dob, isAR ? "ar" : "en")}</div></div>
+            <div className="cell"><div className="k">{tr("p_age")}</div><div className="v">{passenger.age !== "" && passenger.age != null ? passenger.age : "—"}</div></div>
             <div className="cell"><div className="k">{tr("p_nationality")}</div><div className="v">{passenger.nationality?.flag} {passenger.nationality?.name}</div></div>
             <div className="cell"><div className="k">{tr("p_passport")}</div><div className="v" style={{ fontFamily: "var(--font-mono)" }}>{passenger.passport}</div></div>
             <div className="cell"><div className="k">{tr("p_passport_exp")}</div><div className="v">{fmtDate(passenger.passportExp, isAR ? "ar" : "en")}</div></div>
@@ -130,6 +132,11 @@ function TicketView({ passenger, flight, booking, payment, currency, lang, side 
             <div style={{ marginTop: 6, fontSize: 11, color: "#5b6779" }}>
               {tr("base_fare")}: {fmtMoney(convert(baseUSD, currency), currency)} · {tr("taxes")}: {fmtMoney(convert(taxUSD, currency), currency)}
             </div>
+            {bagUSD > 0 && (
+              <div style={{ marginTop: 4, fontSize: 11, color: "#5b6779" }}>
+                {tr("p_baggage")}: {fmtMoney(convert(bagUSD, currency), currency)}
+              </div>
+            )}
             <div style={{ marginTop: 8, fontSize: 11, color: "#5b6779", display: "flex", alignItems: "center", gap: 6 }}>
               <CardBrand kind={payment.brand} size={18} />
               <span>{tr("name_on_card")} •••• {payment.last4}</span>
@@ -248,7 +255,7 @@ function CombinedCoverSheet({ passengers, flight, booking, payment, currency, ov
   const ratio = flight.taxesUSD / (flight.baseFareUSD + flight.taxesUSD);
   let base = 0, tax = 0, grand = 0;
   passengers.forEach(p => {
-    const t = paxType(ageFromDOB(p.dob)) || "adult";
+    const t = paxType(paxAge(p)) || "adult";
     const per = prices[t];
     grand += per; tax += per * ratio; base += per * (1 - ratio);
   });
@@ -326,7 +333,7 @@ function CombinedCoverSheet({ passengers, flight, booking, payment, currency, ov
           </thead>
           <tbody>
             {passengers.map(p => {
-              const t = paxType(ageFromDOB(p.dob)) || "adult";
+              const t = paxType(paxAge(p)) || "adult";
               const sub = prices[t];
               return (
                 <tr key={p.id} style={{ borderBottom: "1px solid #eef1f6" }}>
@@ -426,15 +433,16 @@ function StepReview({ state, dispatch, lang, onBack }) {
   const totals = useMemo(() => {
     const prices = pricesForFlight(flight, state.priceOverride);
     const ratio = flight.taxesUSD / (flight.baseFareUSD + flight.taxesUSD);
-    let base = 0, tax = 0, grand = 0;
+    let base = 0, tax = 0, fare = 0, bags = 0;
     passengers.forEach(p => {
-      const t = paxType(ageFromDOB(p.dob)) || "adult";
+      const t = paxType(paxAge(p)) || "adult";
       const per = prices[t];
-      grand += per;
+      fare += per;
       tax += per * ratio;
       base += per * (1 - ratio);
+      bags += baggageFeeUSD(p);
     });
-    return { base, tax, grand, overridden: prices.overridden };
+    return { base, tax, bags, grand: fare + bags, overridden: prices.overridden };
   }, [flight, passengers, state.priceOverride]);
 
   const randomizeCard = () => {
@@ -451,7 +459,7 @@ function StepReview({ state, dispatch, lang, onBack }) {
         setProgress({ done: 0, total: passengers.length });
         const pdf = await buildCombinedPDF({ passengers, flight, booking, payment, currency: state.currency,
           override: state.priceOverride, lang, tripType: state.flight.tripType, returnDate: state.flight.ret });
-        pdf.save(`Voyago-${booking.ref}-combined.pdf`);
+        pdf.save(`Altair-${booking.ref}-combined.pdf`);
         setProgress({ done: passengers.length, total: passengers.length });
       } else {
         const targets = passenger ? [passenger] : passengers;
@@ -460,7 +468,7 @@ function StepReview({ state, dispatch, lang, onBack }) {
           const pdf = await buildPDFForPassenger({ passenger: targets[0], flight, booking, payment,
             currency: state.currency, override: state.priceOverride, lang,
             tripType: state.flight.tripType, returnDate: state.flight.ret });
-          pdf.save(`Voyago-${booking.ref}-${targets[0].last || "ticket"}.pdf`);
+          pdf.save(`Altair-${booking.ref}-${targets[0].last || "ticket"}.pdf`);
           setProgress({ done: 1, total: 1 });
         } else {
           const zip = new window.JSZip();
@@ -470,14 +478,14 @@ function StepReview({ state, dispatch, lang, onBack }) {
               currency: state.currency, override: state.priceOverride, lang,
               tripType: state.flight.tripType, returnDate: state.flight.ret });
             const blob = pdf.output("blob");
-            zip.file(`Voyago-${booking.ref}-${[p.first,p.last].filter(Boolean).join("_") || "passenger"}.pdf`, blob);
+            zip.file(`Altair-${booking.ref}-${[p.first,p.last].filter(Boolean).join("_") || "passenger"}.pdf`, blob);
             done++;
             setProgress({ done, total: targets.length });
           }
           const content = await zip.generateAsync({ type: "blob" });
           const a = document.createElement("a");
           a.href = URL.createObjectURL(content);
-          a.download = `Voyago-${booking.ref}-tickets.zip`;
+          a.download = `Altair-${booking.ref}-tickets.zip`;
           a.click();
           URL.revokeObjectURL(a.href);
         }
@@ -526,7 +534,7 @@ function StepReview({ state, dispatch, lang, onBack }) {
           </thead>
           <tbody>
             {passengers.map(p => {
-              const t = paxType(ageFromDOB(p.dob)) || "adult";
+              const t = paxType(paxAge(p)) || "adult";
               const subtotalUSD = passengerTotalUSD(flight, p, state.priceOverride);
               return (
                 <tr key={p.id} style={{ borderTop: "1px solid var(--line-2)" }}>
@@ -557,6 +565,12 @@ function StepReview({ state, dispatch, lang, onBack }) {
               <td colSpan="3" style={{ color: "var(--muted)", fontSize: 12 }}>{T("taxes", lang)}</td>
               <td style={{ textAlign: "end", color: "var(--muted)", fontSize: 12 }}>{fmtMoney(convert(totals.tax, state.currency), state.currency)}</td>
             </tr>
+            {totals.bags > 0 && (
+              <tr>
+                <td colSpan="3" style={{ color: "var(--muted)", fontSize: 12 }}>{T("p_baggage", lang)}</td>
+                <td style={{ textAlign: "end", color: "var(--muted)", fontSize: 12 }}>{fmtMoney(convert(totals.bags, state.currency), state.currency)}</td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
